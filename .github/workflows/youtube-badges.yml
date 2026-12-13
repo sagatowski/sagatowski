@@ -1,3 +1,7 @@
+# Once a day, gets the channel's subscriber and view counts from YouTube and
+# saves them in youtube.json on the "badges" branch. The badges in README.md
+# read their numbers from that file, so main and README.md never change.
+# The "badges" branch always holds a single commit: each run replaces it.
 name: GitHub Readme YouTube Badges
 on:
   schedule:
@@ -14,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Update the badges in README.md
+      - name: Save the numbers on the badges branch
         shell: bash
         env:
           API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -28,25 +32,21 @@ jobs:
           # Read one number and shorten it, e.g. 45200 -> 45.2K
           count() {
             jq -er ".items[0].statistics.$1" <<< "$stats" \
-              | numfmt --to=si --round=down --format=%.1f | sed 's/\.0//'
+              | numfmt --to=si --round=down --format=%.1f | sed 's/\.0//' | tr k K
           }
           subs=$(count subscriberCount)
           views=$(count viewCount)
 
-          # Replace the image URL of the <img> that has the given alt text
-          set_badge() {
-            local alt=$1 url=$2
-            grep -q "<img alt=\"$alt\"" README.md || { echo "No '$alt' image in README.md"; exit 1; }
-            sed -i -E "s|(<img alt=\"$alt\"[^>]* src=\")[^\"]*|\1${url//&/\\&}|" README.md
-          }
-          base=https://custom-icon-badges.demolab.com/badge
-          set_badge "youtube subscribers" "$base/SUBSCRIBE-$subs-E05D44?logo=video&logoColor=white&style=for-the-badge&labelColor=CE4630"
-          set_badge "youtube views" "$base/YOUTUBE%20VIEWS-$views-E1AD0E?logo=eye&logoColor=white&style=for-the-badge&labelColor=C79600"
+          # Start the badges branch from nothing, holding only youtube.json
+          git checkout -q --orphan badges
+          git rm -rq --cached .
+          git clean -fdxq
+          jq -n --arg s "$subs" --arg v "$views" \
+            '{subscribers: $s, views: $v}' > youtube.json
+          cat youtube.json
 
-      - name: Commit if the numbers changed
-        run: |
-          git diff --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "docs(readme): Update YouTube badges"
-          git push
+          git add youtube.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "YouTube numbers"
+          git push -fq origin badges
