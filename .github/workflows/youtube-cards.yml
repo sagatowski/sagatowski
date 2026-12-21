@@ -1,8 +1,8 @@
 name: GitHub Readme YouTube Cards
 on:
   schedule:
-    # Runs at 02:37 UTC every day
-    - cron: "37 2 * * *"
+    # Runs at 02:37 UTC every Monday
+    - cron: "37 2 * * 1"
   workflow_dispatch:
 
 jobs:
